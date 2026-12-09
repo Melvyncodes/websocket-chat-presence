@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141725">
+  <title>Relay Chat</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="workspace">
+    <nav class="sidebar" aria-label="Chat rooms">
+      <div class="brand"><span class="mark" aria-hidden="true">↗</span> Relay <span>Chat</span></div>
+      <h2>Channels</h2>
+      <div class="channels">
+        <button type="button" data-room="general" aria-current="true"><span>#</span> general</button>
+        <button type="button" data-room="build-log"><span>#</span> build-log</button>
+        <button type="button" data-room="off-topic"><span>#</span> off-topic</button>
+      </div>
+    </nav>
+    <section class="chat" aria-labelledby="channel-title">
+      <header class="chat-header">
+        <h1 id="channel-title"><span aria-hidden="true">#</span> <span id="room">general</span></h1>
+        <span id="status" role="status">Disconnected</span>
+        <button id="leave" type="button" hidden>Leave</button>
+      </header>
+      <div class="timeline">
+        <p class="empty" id="empty">Choose a display name to join the conversation.</p>
+        <ol id="messages" aria-label="Messages" aria-live="polite"></ol>
+      </div>
+      <p id="typing" class="typing" role="status"></p>
+      <p id="notice" class="notice" role="alert" hidden></p>
+      <form id="join-form" class="composer">
+        <label class="sr-only" for="name">Display name</label>
+        <input id="name" maxlength="24" required autocomplete="nickname" placeholder="Your display name">
+        <button>Join chat</button>
+      </form>
+      <form id="message-form" class="composer" hidden>
+        <label class="sr-only" for="message">Message</label>
+        <input id="message" maxlength="1000" required autocomplete="off" placeholder="Write a message…">
+        <button>Send <span aria-hidden="true">↗</span></button>
+      </form>
+    </section>
+    <aside class="presence" aria-labelledby="presence-title">
+      <h2 id="presence-title">Online <span id="count">0</span></h2>
+      <ul id="members"></ul>
+      <p id="no-members">Join to see who’s here.</p>
+    </aside>
+  </main>
+</body>
+</html>
