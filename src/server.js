@@ -10,6 +10,7 @@ const assets = new Map([
   ['/style.css', ['style.css', 'text/css']],
 ]);
 const assetRoot = new URL('../public/', import.meta.url);
+const messageIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function createChat(stores, { origin, heartbeatMs = 15_000 } = {}) {
   const channels = new Map(rooms.map((name) => [name, {
@@ -99,7 +100,7 @@ export function createChat(stores, { origin, heartbeatMs = 15_000 } = {}) {
     let ready = false;
     let eventTimes = [];
     const joinTimer = setTimeout(() => peer.close(1008, 'Join timeout'), 5000);
-    const reportError = () => send(peer, { type: 'error', message: 'Chat storage is temporarily unavailable.' });
+    const reportError = (id) => send(peer, { type: 'error', id, message: 'Chat storage is temporarily unavailable.' });
     peer.alive = true;
     peer.typing = false;
     peer.on('pong', () => { peer.alive = true; });
@@ -174,15 +175,21 @@ export function createChat(stores, { origin, heartbeatMs = 15_000 } = {}) {
         send(peer, { type: 'error', message: 'Send a message between 1 and 1,000 characters.' });
         return;
       }
+      if (event.id !== undefined && (typeof event.id !== 'string' || !messageIdPattern.test(event.id))) {
+        send(peer, { type: 'error', message: 'Expected a version 4 UUID for the message ID.' });
+        return;
+      }
+      const id = event.id?.toLowerCase() ?? randomUUID();
       enqueue(channel, async () => {
         const message = {
-          id: randomUUID(), room: channel.name, author: peer.member.name, text,
+          id, room: channel.name, author: peer.member.name, text,
           createdAt: new Date().toISOString(),
         };
-        await stores.save(message);
+        const inserted = await stores.save(message);
         setTyping(channel, peer, false);
-        broadcast(channel, { type: 'message', message, senderId: peer.member.id });
-      }, reportError);
+        if (inserted) broadcast(channel, { type: 'message', message, senderId: peer.member.id });
+        send(peer, { type: 'accepted', id });
+      }, () => reportError(id));
     });
   });
 

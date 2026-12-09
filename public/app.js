@@ -1,6 +1,7 @@
 const element = (id) => document.getElementById(id);
 const joinForm = element('join-form');
 const messageForm = element('message-form');
+const sendButton = messageForm.querySelector('button');
 const input = element('message');
 const messages = element('messages');
 const timeline = messages.parentElement;
@@ -14,12 +15,28 @@ let retry;
 let failures = 0;
 let typingTimer;
 let lastTyping = 0;
+let draft;
+let confirmationTimer;
 const typists = new Map();
 
 function connectionStatus(text, online = false) {
   element('status').textContent = text;
   element('status').dataset.online = String(online);
   for (const field of messageForm.elements) field.disabled = !online;
+}
+
+function releaseSend() {
+  clearTimeout(confirmationTimer);
+  confirmationTimer = undefined;
+  sendButton.disabled = !self;
+}
+
+function confirmSend(id) {
+  if (draft?.id !== id) return;
+  if (input.value.trim() === draft.text) input.value = '';
+  draft = undefined;
+  releaseSend();
+  notice();
 }
 
 function notice(text = '') {
@@ -88,6 +105,7 @@ function disconnect() {
   socket = undefined;
   previous?.close();
   self = undefined;
+  releaseSend();
   typists.clear();
   showTyping();
   showPresence([]);
@@ -116,6 +134,8 @@ function connect() {
         element('empty').hidden = false;
         element('empty').textContent = 'No messages yet. Start the conversation.';
         for (const message of event.history) showMessage(message);
+        if (draft && event.history.some((message) => message.id === draft.id)) confirmSend(draft.id);
+        if (draft) notice('Send again to retry your unconfirmed message.');
         timeline.scrollTop = timeline.scrollHeight;
         showPresence(event.members);
         for (const member of event.typing) typists.set(member.id, member.name);
@@ -127,6 +147,9 @@ function connect() {
       case 'message':
         showMessage(event.message, event.senderId);
         break;
+      case 'accepted':
+        confirmSend(event.id);
+        break;
       case 'typing':
         if (event.member.id === self) break;
         if (event.active) typists.set(event.member.id, event.member.name);
@@ -134,6 +157,7 @@ function connect() {
         showTyping();
         break;
       case 'error':
+        if (event.id && event.id === draft?.id) releaseSend();
         notice(event.message);
         break;
     }
@@ -154,12 +178,13 @@ function connect() {
 function leave() {
   disconnect();
   name = '';
+  draft = undefined;
   failures = 0;
   messages.replaceChildren();
   input.value = '';
   notice();
   element('empty').hidden = false;
-  element('empty').textContent = 'Choose a display name to join the conversation.';
+  element('empty').textContent = 'Choose a display name to join. Anyone in this room can see recent messages.';
   element('leave').hidden = true;
   messageForm.hidden = true;
   joinForm.hidden = false;
@@ -185,11 +210,16 @@ joinForm.addEventListener('submit', (event) => {
 messageForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const text = input.value.trim();
-  if (text && send({ type: 'message', text })) {
-    input.value = '';
-    notice();
-    stopTyping();
-  }
+  if (!text || confirmationTimer || !self) return;
+  if (!draft || draft.text !== text) draft = { id: crypto.randomUUID(), text };
+  if (!send({ type: 'message', ...draft })) return;
+  sendButton.disabled = true;
+  notice();
+  stopTyping();
+  confirmationTimer = setTimeout(() => {
+    releaseSend();
+    notice('Send again to retry your unconfirmed message.');
+  }, 5000);
 });
 
 input.addEventListener('input', () => {
@@ -214,6 +244,7 @@ for (const button of roomButtons) {
     for (const option of roomButtons) option.setAttribute('aria-current', String(option === button));
     if (!name) return;
     failures = 0;
+    draft = undefined;
     messages.replaceChildren();
     input.value = '';
     element('empty').hidden = true;

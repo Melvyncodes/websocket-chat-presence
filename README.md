@@ -2,6 +2,8 @@
 
 Relay Chat is a room-based WebSocket chat server with a responsive browser client. Open two browser tabs, join the same room under different guest names, and watch messages, typing indicators, and the online roster update live.
 
+Use it as a lightweight shared room for a study group, game lobby, or event discussion. The project demonstrates how to handle a live connection, distinguish presence from durable history, and recover from an interrupted send. See the [comparison with 12 chat projects](docs/comparison.md) for the sources and design decisions.
+
 ## Run locally
 
 For a quick demo, install Node.js 24 or later and run:
@@ -42,8 +44,9 @@ Connect to `/ws` with the page’s origin. Payloads are UTF-8 JSON.
 | --- | --- | --- |
 | Client → server | `join` | `room`, `name`. Send first, within five seconds. |
 | Server → client | `joined` | `self`, `history`, `members`, `typing`. Initial room snapshot. |
-| Client → server | `message` | `text`. Up to 1,000 characters after trimming. |
+| Client → server | `message` | `text` (up to 1,000 characters after trimming) and an optional version 4 UUID `id`. Use the same ID to retry an unconfirmed send. |
 | Server → client | `message` | `message`, `senderId`. Delivered to the room, including the sender. |
+| Server → client | `accepted` | `id`. Confirms storage or a previously stored ID. The browser retains its draft until confirmation or until it finds that ID in reloaded history. Demo mode deduplicates within retained history. |
 | Client → server | `typing` | Boolean `active`. A typing indicator expires after four seconds without an update. |
 | Server → client | `typing` | `member`, `active`. |
 | Server → client | `presence` | `members`. Current room roster. |

@@ -25,8 +25,8 @@ async function client(app, origin = app.url) {
   return {
     ws,
     send: (event) => ws.send(JSON.stringify(event)),
-    async next(predicate) {
-      const deadline = Date.now() + 2500;
+    async next(predicate, timeout = 2500) {
+      const deadline = Date.now() + timeout;
       while (true) {
         const index = inbox.findIndex(predicate);
         if (index >= 0) return inbox.splice(index, 1)[0];
@@ -88,6 +88,19 @@ test('reports guests online and removes them when they disconnect', async (t) =>
   assert.deepEqual(left.members, [ada.initial.self]);
 });
 
+test('tracks two guests with the same display name independently', async (t) => {
+  const app = await start();
+  t.after(app.close);
+  const first = await join(app, 'Ada');
+  const second = await join(app, 'Ada');
+  const present = await first.next((event) => event.type === 'presence' && event.members.length === 2);
+  assert.deepEqual(new Set(present.members.map((member) => member.id)),
+    new Set([first.initial.self.id, second.initial.self.id]));
+  second.ws.close();
+  const left = await first.next((event) => event.type === 'presence' && event.members.length === 1);
+  assert.deepEqual(left.members, [first.initial.self]);
+});
+
 test('broadcasts typing and clears it when a message is sent', async (t) => {
   const app = await start();
   t.after(app.close);
@@ -104,6 +117,37 @@ test('broadcasts typing and clears it when a message is sent', async (t) => {
   await ben.next((event) => event.type === 'typing' && !event.active);
   const echoed = await ada.next((event) => event.type === 'message');
   assert.deepEqual(echoed.message, received.message);
+});
+
+test('expires an abandoned typing indicator', async (t) => {
+  const app = await start();
+  t.after(app.close);
+  const ada = await join(app, 'Ada');
+  const ben = await join(app, 'Ben');
+  ada.send({ type: 'typing', active: true });
+  await ben.next((event) => event.type === 'typing' && event.active);
+  const expired = await ben.next((event) => event.type === 'typing' && !event.active, 6000);
+  assert.equal(expired.member.id, ada.initial.self.id);
+});
+
+test('confirms a retried message without storing or broadcasting it twice', async (t) => {
+  const app = await start();
+  t.after(app.close);
+  const ada = await join(app, 'Ada');
+  const ben = await join(app, 'Ben');
+  const first = { type: 'message', id: randomUUID(), text: 'One send' };
+  ada.send(first);
+  assert.equal((await ada.next((event) => event.type === 'accepted')).id, first.id);
+  assert.equal((await ben.next((event) => event.type === 'message')).message.id, first.id);
+  ada.ws.close();
+  const reconnected = await join(app, 'Ada');
+  reconnected.send(first);
+  assert.equal((await reconnected.next((event) => event.type === 'accepted')).id, first.id);
+  const marker = { type: 'message', id: randomUUID(), text: 'Next send' };
+  reconnected.send(marker);
+  assert.equal((await ben.next((event) => event.type === 'message')).message.id, marker.id);
+  const newcomer = await join(app, 'Lin');
+  assert.deepEqual(newcomer.initial.history.map((message) => message.id), [first.id, marker.id]);
 });
 
 test('rejects invalid messages and loads ordered history only for the requested room', async (t) => {
@@ -132,7 +176,7 @@ test('rejects invalid messages and loads ordered history only for the requested 
 
 test('keeps the most recent 50 messages in demo mode', async () => {
   const stores = memoryStores();
-  for (let index = 0; index < 55; index++) await stores.save({ room: 'general', index });
+  for (let index = 0; index < 55; index++) await stores.save({ id: String(index), room: 'general', index });
   const history = await stores.history('general');
   assert.equal(history.length, 50);
   assert.equal(history[0].index, 5);
@@ -145,6 +189,7 @@ test('PostgreSQL retains messages between servers and Redis tracks the roster', 
 }, async (t) => {
   const app = await start(await persistentStores(TEST_DATABASE_URL, TEST_REDIS_URL));
   const messageText = randomUUID();
+  const messageId = randomUUID();
   let observed;
   try {
     const ada = await join(app, 'Ada', 'off-topic');
@@ -152,7 +197,7 @@ test('PostgreSQL retains messages between servers and Redis tracks the roster', 
     const present = await ada.next((event) => event.type === 'presence'
       && event.members.some((member) => member.id === ben.initial.self.id));
     assert.ok(present.members.some((member) => member.id === ada.initial.self.id));
-    ada.send({ type: 'message', text: messageText });
+    ada.send({ type: 'message', id: messageId, text: messageText });
     observed = await ben.next((event) => event.type === 'message');
     ben.ws.close();
     await ada.next((event) => event.type === 'presence'
@@ -162,7 +207,11 @@ test('PostgreSQL retains messages between servers and Redis tracks the roster', 
   }
   const restarted = await start(await persistentStores(TEST_DATABASE_URL, TEST_REDIS_URL));
   t.after(restarted.close);
-  const guest = await join(restarted, 'Grace', 'off-topic');
+  const guest = await join(restarted, 'Ada', 'off-topic');
   assert.deepEqual(guest.initial.history.find((message) => message.text === messageText), observed.message);
   assert.deepEqual(guest.initial.members, [guest.initial.self]);
+  guest.send({ type: 'message', id: messageId, text: messageText });
+  assert.equal((await guest.next((event) => event.type === 'accepted')).id, messageId);
+  const archive = await join(restarted, 'Grace', 'off-topic');
+  assert.equal(archive.initial.history.filter((message) => message.id === messageId).length, 1);
 });

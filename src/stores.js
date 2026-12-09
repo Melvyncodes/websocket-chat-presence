@@ -6,12 +6,19 @@ const leaseMs = 45_000;
 
 export function memoryStores() {
   const messages = new Map();
+  const ids = new Set();
   return {
     async history(room) {
       return messages.get(room) ?? [];
     },
     async save(message) {
-      messages.set(message.room, [...(messages.get(message.room) ?? []), message].slice(-historyLimit));
+      if (ids.has(message.id)) return false;
+      const history = [...(messages.get(message.room) ?? [])];
+      if (history.length === historyLimit) ids.delete(history.shift().id);
+      history.push(message);
+      ids.add(message.id);
+      messages.set(message.room, history);
+      return true;
     },
     async presence(_room, members) {
       return members;
@@ -60,10 +67,12 @@ export async function persistentStores(databaseUrl, redisUrl) {
       return rows.reverse().map((message) => ({ ...message, createdAt: message.createdAt.toISOString() }));
     },
     async save(message) {
-      await database.query(
-        'INSERT INTO chat_messages (id, room, author, body, created_at) VALUES ($1, $2, $3, $4, $5)',
+      const { rowCount } = await database.query(
+        `INSERT INTO chat_messages (id, room, author, body, created_at)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
         [message.id, message.room, message.author, message.text, message.createdAt],
       );
+      return rowCount === 1;
     },
     async presence(room, members, departed) {
       const key = `websocket-chat:presence:${room}`;
