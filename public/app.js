@@ -252,3 +252,19 @@ for (const button of roomButtons) {
     connect();
   });
 }
+
+const jump = document.createElement("button");
+jump.type="button";
+jump.className="jump-latest";
+jump.textContent="Latest ↓";
+jump.hidden=true;
+timeline.style.position="relative";
+jump.style.position="sticky";
+jump.style.bottom="6px";
+timeline.append(jump);
+function checkScroll(){
+ jump.hidden=timeline.scrollHeight-timeline.clientHeight-timeline.scrollTop<120;
+}
+timeline.addEventListener("scroll",checkScroll,{passive:true});
+jump.onclick=()=>{timeline.scrollTop=timeline.scrollHeight;input.focus()};
+new ResizeObserver(checkScroll).observe(messages);

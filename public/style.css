@@ -126,3 +126,13 @@ h1 > span:first-child { color: var(--accent); }
   .chat-header, .timeline { padding-inline: 16px; }
   .composer, .notice, .typing { margin-inline: 16px; }
 }
+
+
+/* Improve long chat threads and add a jump to latest message control */
+#messages li{overflow-wrap:anywhere}#members li{overflow-wrap:anywhere}#count{font-variant-numeric:tabular-nums}#typing{position:relative}.jump-latest{position:absolute;right:1rem;bottom:100%;padding:.55rem 1rem;border-radius:2rem;background:#edf0fc;color:#192039;box-shadow:0 4px 16px #10102055}#message-form input{min-width:0}
+:where(h1,h2,h3){text-wrap:balance}
+:where(button,summary,a,input,textarea,select):focus-visible{outline:3px solid currentColor;outline-offset:3px}
+:where(button,select,summary){cursor:pointer}
+:where(button:disabled,select:disabled){cursor:default}
+@media(max-width:40rem){main,fieldset,section,article,form,form>*{min-width:0}h1,h2,h3,p,li,dd{overflow-wrap:anywhere}input:not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px;max-width:100%}button,summary{min-height:44px}}
+@media(prefers-reduced-motion:no-preference){button:not(:disabled){transition:filter .16s ease,box-shadow .16s ease}button:not(:disabled):hover{filter:brightness(1.08);box-shadow:0 2px 7px #0002}}
