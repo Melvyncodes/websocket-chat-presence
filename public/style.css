@@ -169,3 +169,22 @@ body{background:radial-gradient(ellipse at 15% 0%,var(--wash),var(--page) 65%)}
 
 
 }
+
+/* Helvetica Neue headings and Source Sans Pro interface */
+:root {
+  --display-face: "Helvetica Neue", "Helvetica Neue", Arial, sans-serif;
+  --reading-face: "Source Sans Pro", "Source Sans 3", system-ui, sans-serif;
+}
+html, body, body :is(button, input, select, label, legend, summary, dt, dd, footer) {font-family:var(--reading-face)}
+body :is(h1,h2,h3),.brand {font-family:var(--display-face);font-weight:700;line-height:1.14}
+body header h1, body #home h1, body .mast h1, body .hero h1 {letter-spacing:-.025em;line-height:1.06;font-weight:700}
+body h2, body h3 {letter-spacing:-.025em;text-wrap:balance}
+body :is(button,legend) {font-weight:700}
+body :is(td,dd,output) {font-variant-numeric:tabular-nums}
+body textarea{font-family:var(--reading-face)}
+
+
+@media(max-width:40rem){
+  body :is(h1,h2,h3,button,label){overflow-wrap:anywhere}
+  body :is(input,textarea,select){font-size:1rem}
+}
